@@ -18,6 +18,7 @@ import java.util.List;
 @Service
 public class VueloServiceImpl implements VueloService {
 
+    private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
     private final VuelosRepository vuelosRepository;
     private final CatalogoChile catalogoChile;
 
@@ -32,7 +33,7 @@ public class VueloServiceImpl implements VueloService {
         LocalDateTime fechaHora =
                 LocalDateTime.of(request.fecha(), request.hora());
 
-        if (!fechaHora.isAfter(LocalDateTime.now(ZoneId.of("America/Santiago")))) {
+        if (!fechaHora.isAfter(LocalDateTime.now(ZONA_CHILE))) {
             throw new VueloInvalidoException(
                     "La fecha y hora del vuelo deben ser posteriores a la actual."
             );
@@ -62,21 +63,22 @@ public class VueloServiceImpl implements VueloService {
 
         Vuelo guardado = vuelosRepository.save(vuelo);
 
-        return convertirRespuesta(guardado);
+        return convertirRespuesta(guardado, LocalDateTime.now(ZONA_CHILE));
     }
 
     @Override
     public List<VueloResponse> obtenerTodos() {
 
+        LocalDateTime ahora = LocalDateTime.now(ZONA_CHILE);
         return vuelosRepository.findAll()
                 .stream()
-                .map(this::convertirRespuesta)
+                .map(vuelo -> convertirRespuesta(vuelo, ahora))
                 .toList();
     }
 
     @Override
     public VueloResponse obtenerPorId(Long id) {
-        return convertirRespuesta(buscarVuelo(id));
+        return convertirRespuesta(buscarVuelo(id), LocalDateTime.now(ZONA_CHILE));
     }
 
     @Override
@@ -87,22 +89,28 @@ public class VueloServiceImpl implements VueloService {
 
         Vuelo vuelo = buscarVuelo(id);
 
+        LocalDateTime ahora = LocalDateTime.now(ZONA_CHILE);
+        if (request.estado() == EstadoVuelo.DISPONIBLE &&
+                !LocalDateTime.of(vuelo.getFecha(), vuelo.getHora()).isAfter(ahora)) {
+            throw new VueloInvalidoException("No se puede habilitar un vuelo pasado.");
+        }
+
         vuelo.setEstado(request.estado());
 
-        return convertirRespuesta(
-                vuelosRepository.save(vuelo)
-        );
+        return convertirRespuesta(vuelosRepository.save(vuelo), ahora);
     }
 
     @Override
     public ReporteVuelos obtenerReporte() {
 
+        List<VueloResponse> vuelos = obtenerTodos();
+
         return new ReporteVuelos(
-                vuelosRepository.count(),
-                vuelosRepository.countByEstado(EstadoVuelo.DISPONIBLE),
-                vuelosRepository.countByEstado(EstadoVuelo.CERRADO),
-                vuelosRepository.countByEstado(EstadoVuelo.FINALIZADO),
-                vuelosRepository.countByEstado(EstadoVuelo.CANCELADO)
+                vuelos.size(),
+                vuelos.stream().filter(vuelo -> vuelo.estado() == EstadoVuelo.DISPONIBLE).count(),
+                vuelos.stream().filter(vuelo -> vuelo.estado() == EstadoVuelo.CERRADO).count(),
+                vuelos.stream().filter(vuelo -> vuelo.estado() == EstadoVuelo.FINALIZADO).count(),
+                vuelos.stream().filter(vuelo -> vuelo.estado() == EstadoVuelo.CANCELADO).count()
         );
     }
 
@@ -116,14 +124,18 @@ public class VueloServiceImpl implements VueloService {
                 );
     }
 
-    private VueloResponse convertirRespuesta(Vuelo vuelo) {
+    private VueloResponse convertirRespuesta(Vuelo vuelo, LocalDateTime ahora) {
+
+        EstadoVuelo estado = vuelo.getEstado().segunHorario(
+                LocalDateTime.of(vuelo.getFecha(), vuelo.getHora()), ahora
+        );
 
         return new VueloResponse(
                 vuelo.getId(),
                 vuelo.getFecha(),
                 vuelo.getHora(),
                 Math.min(vuelo.getCupos(), 6),
-                vuelo.getEstado(),
+                estado,
                 vuelo.getOrigen(),
                 vuelo.getDestino(),
                 vuelo.getCreatedAt(),

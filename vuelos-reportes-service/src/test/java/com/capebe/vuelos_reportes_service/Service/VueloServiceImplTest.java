@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -180,11 +181,14 @@ public class VueloServiceImplTest {
     @Test
     public void generarReporteCorrectamente() {
 
-        when(vuelosRepository.count()).thenReturn(4L);
-        when(vuelosRepository.countByEstado(EstadoVuelo.DISPONIBLE)).thenReturn(1L);
-        when(vuelosRepository.countByEstado(EstadoVuelo.CERRADO)).thenReturn(1L);
-        when(vuelosRepository.countByEstado(EstadoVuelo.FINALIZADO)).thenReturn(1L);
-        when(vuelosRepository.countByEstado(EstadoVuelo.CANCELADO)).thenReturn(1L);
+        Vuelo disponible = crearVueloPrueba(1L, EstadoVuelo.DISPONIBLE);
+        Vuelo cerrado = crearVueloPrueba(2L, EstadoVuelo.DISPONIBLE);
+        Vuelo finalizado = crearVueloPrueba(3L, EstadoVuelo.DISPONIBLE);
+        Vuelo cancelado = crearVueloPrueba(4L, EstadoVuelo.CANCELADO);
+        fijarFechaHora(cerrado, LocalDateTime.now(ZoneId.of("America/Santiago")).minusMinutes(30));
+        fijarFechaHora(finalizado, LocalDateTime.now(ZoneId.of("America/Santiago")).minusMonths(2));
+        fijarFechaHora(cancelado, LocalDateTime.now(ZoneId.of("America/Santiago")).minusDays(2));
+        when(vuelosRepository.findAll()).thenReturn(List.of(disponible, cerrado, finalizado, cancelado));
 
         ReporteVuelos reporte = vueloService.obtenerReporte();
 
@@ -193,6 +197,53 @@ public class VueloServiceImplTest {
         assertEquals(1, reporte.vuelosCerrados());
         assertEquals(1, reporte.vuelosFinalizados());
         assertEquals(1, reporte.vuelosCancelados());
+    }
+
+    @Test
+    public void obtenerVueloAntiguoComoFinalizado() {
+        Vuelo vuelo = crearVueloPrueba(1L, EstadoVuelo.DISPONIBLE);
+        fijarFechaHora(vuelo, LocalDateTime.now(ZoneId.of("America/Santiago")).minusMonths(2));
+        when(vuelosRepository.findById(1L)).thenReturn(Optional.of(vuelo));
+
+        assertEquals(EstadoVuelo.FINALIZADO, vueloService.obtenerPorId(1L).estado());
+        verify(vuelosRepository, never()).save(any());
+    }
+
+    @Test
+    public void obtenerVueloIniciadoComoCerrado() {
+        Vuelo vuelo = crearVueloPrueba(1L, EstadoVuelo.DISPONIBLE);
+        fijarFechaHora(vuelo, LocalDateTime.now(ZoneId.of("America/Santiago")).minusMinutes(30));
+        when(vuelosRepository.findById(1L)).thenReturn(Optional.of(vuelo));
+
+        assertEquals(EstadoVuelo.CERRADO, vueloService.obtenerPorId(1L).estado());
+    }
+
+    @Test
+    public void noHabilitarVueloPasado() {
+        Vuelo vuelo = crearVueloPrueba(1L, EstadoVuelo.CERRADO);
+        fijarFechaHora(vuelo, LocalDateTime.now(ZoneId.of("America/Santiago")).minusDays(2));
+        when(vuelosRepository.findById(1L)).thenReturn(Optional.of(vuelo));
+
+        assertThrows(VueloInvalidoException.class, () -> vueloService.cambiarEstado(1L,
+                new EstadoVueloRequest(EstadoVuelo.DISPONIBLE)));
+        verify(vuelosRepository, never()).save(any());
+    }
+
+    @Test
+    public void respetarLimitesDeHorario() {
+        LocalDateTime inicio = LocalDateTime.of(2026, 12, 3, 12, 0);
+        assertEquals(EstadoVuelo.DISPONIBLE, EstadoVuelo.DISPONIBLE.segunHorario(inicio, inicio.minusSeconds(1)));
+        assertEquals(EstadoVuelo.CERRADO, EstadoVuelo.DISPONIBLE.segunHorario(inicio, inicio));
+        assertEquals(EstadoVuelo.CERRADO, EstadoVuelo.CERRADO.segunHorario(inicio, inicio.plusMinutes(59)));
+        assertEquals(EstadoVuelo.FINALIZADO, EstadoVuelo.CERRADO.segunHorario(inicio, inicio.plusHours(1)));
+        assertEquals(EstadoVuelo.CANCELADO, EstadoVuelo.CANCELADO.segunHorario(inicio, inicio.plusDays(1)));
+        assertEquals(EstadoVuelo.FINALIZADO, EstadoVuelo.FINALIZADO.segunHorario(inicio, inicio.minusDays(1)));
+        assertEquals(EstadoVuelo.CERRADO, EstadoVuelo.CERRADO.segunHorario(inicio, inicio.minusDays(1)));
+    }
+
+    private void fijarFechaHora(Vuelo vuelo, LocalDateTime fechaHora) {
+        vuelo.setFecha(fechaHora.toLocalDate());
+        vuelo.setHora(fechaHora.toLocalTime());
     }
 
     private Vuelo crearVueloPrueba(Long id, EstadoVuelo estado) {
