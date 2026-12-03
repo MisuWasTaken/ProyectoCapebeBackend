@@ -11,6 +11,8 @@ import com.capebe.vuelos_reportes_service.Exception.VueloNoEncontradoException;
 import com.capebe.vuelos_reportes_service.Repository.VuelosRepository;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -32,32 +34,42 @@ public class VueloServiceImplTest {
     @Mock
     private VuelosRepository vuelosRepository;
 
+    @Mock
+    private CatalogoChile catalogoChile;
+
     @InjectMocks
     private VueloServiceImpl vueloService;
 
-    @Test
-    public void crearVueloCorrectamente() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4, 5, 6})
+    public void crearVueloCorrectamente(int cupos) {
 
         VueloRequest request = new VueloRequest(
                 LocalDate.now().plusDays(2),
                 LocalTime.of(15, 30),
-                20,
+                cupos,
                 "Santiago",
                 "Talcahuano"
         );
 
-        Vuelo vueloGuardado = crearVueloPrueba(1L, EstadoVuelo.DISPONIBLE);
-
-        when(vuelosRepository.save(any(Vuelo.class))).thenReturn(vueloGuardado);
+        when(catalogoChile.esComuna("Santiago")).thenReturn(true);
+        when(catalogoChile.esComuna("Talcahuano")).thenReturn(true);
+        when(catalogoChile.nombreComuna("Santiago")).thenReturn("Santiago");
+        when(catalogoChile.nombreComuna("Talcahuano")).thenReturn("Talcahuano");
+        when(vuelosRepository.save(any(Vuelo.class))).thenAnswer(invocation -> {
+            Vuelo vuelo = invocation.getArgument(0);
+            vuelo.setId(1L);
+            return vuelo;
+        });
 
         VueloResponse respuesta = vueloService.crear(request);
 
         assertNotNull(respuesta);
         assertEquals(1L, respuesta.id());
-        assertEquals(20, respuesta.cupos());
+        assertEquals(cupos, respuesta.cupos());
         assertEquals(EstadoVuelo.DISPONIBLE, respuesta.estado());
 
-        verify(vuelosRepository, times(1)).save(any(Vuelo.class));
+        verify(vuelosRepository, times(1)).save(argThat(vuelo -> vuelo.getCupos() == cupos));
     }
 
     @Test
@@ -66,7 +78,7 @@ public class VueloServiceImplTest {
         VueloRequest request = new VueloRequest(
                 LocalDate.now().minusDays(1),
                 LocalTime.of(10, 0),
-                20,
+                6,
                 "Santiago",
                 "Talcahuano"
         );
@@ -74,6 +86,41 @@ public class VueloServiceImplTest {
         assertThrows(VueloInvalidoException.class, () -> vueloService.crear(request));
 
         verify(vuelosRepository, never()).save(any(Vuelo.class));
+    }
+
+    @Test
+    public void rechazarSieteCupos() {
+        var solicitud = new VueloRequest(LocalDate.now().plusDays(3), LocalTime.of(12, 0),
+                7, "Santiago", "Talcahuano");
+        var error = assertThrows(VueloInvalidoException.class, () -> vueloService.crear(solicitud));
+        assertEquals("El maximo es de 6 pasajeros.", error.getMessage());
+        verify(vuelosRepository, never()).save(any());
+    }
+
+    @Test
+    public void rechazarCeroCupos() {
+        var solicitud = new VueloRequest(LocalDate.now().plusDays(3), LocalTime.of(12, 0),
+                0, "Santiago", "Talcahuano");
+        var error = assertThrows(VueloInvalidoException.class, () -> vueloService.crear(solicitud));
+        assertEquals("El minimo es de 1 pasajero.", error.getMessage());
+        verify(vuelosRepository, never()).save(any());
+    }
+
+    @Test
+    public void rechazarCuposNegativos() {
+        var solicitud = new VueloRequest(LocalDate.now().plusDays(3), LocalTime.of(12, 0),
+                -1, "Santiago", "Talcahuano");
+        var error = assertThrows(VueloInvalidoException.class, () -> vueloService.crear(solicitud));
+        assertEquals("El minimo es de 1 pasajero.", error.getMessage());
+        verify(vuelosRepository, never()).save(any());
+    }
+
+    @Test
+    public void rechazarComunaInexistente() {
+        var solicitud = new VueloRequest(LocalDate.now().plusDays(3), LocalTime.of(12, 0),
+                6, "Ciudad inventada", "Talcahuano");
+        assertThrows(VueloInvalidoException.class, () -> vueloService.crear(solicitud));
+        verify(vuelosRepository, never()).save(any());
     }
 
     @Test
@@ -155,7 +202,7 @@ public class VueloServiceImplTest {
         vuelo.setId(id);
         vuelo.setFecha(LocalDate.now().plusDays(2));
         vuelo.setHora(LocalTime.of(15, 30));
-        vuelo.setCupos(20);
+        vuelo.setCupos(6);
         vuelo.setEstado(estado);
         vuelo.setOrigen("Santiago");
         vuelo.setDestino("Talcahuano");

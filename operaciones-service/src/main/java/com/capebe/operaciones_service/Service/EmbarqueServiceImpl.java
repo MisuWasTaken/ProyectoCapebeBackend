@@ -10,6 +10,8 @@ import com.capebe.operaciones_service.Exception.EmbarqueDuplicadoException;
 import com.capebe.operaciones_service.Exception.EmbarqueNoEncontradoException;
 import com.capebe.operaciones_service.Repository.EmbarqueRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -60,8 +62,14 @@ public class EmbarqueServiceImpl implements EmbarqueService {
     @Transactional
     public EmbarqueResponse cambiarEstado(Long id, EstadoEmbarqueRequest request) {
         Embarque embarque = buscarEmbarque(id);
-        embarque.setEstado(request.estado());
-        return convertirRespuesta(embarqueRepository.save(embarque));
+        // Nunca se puede marcar EMBARCADO usando el endpoint antiguo.
+        // La confirmacion requiere un codigo QR valido y un administrador autenticado.
+        if (request.estado() != EstadoEmbarque.PENDIENTE ||
+                embarque.getEstado() != EstadoEmbarque.PENDIENTE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Para confirmar asistencia o ausencia utiliza /api/v1/checkin.");
+        }
+        return convertirRespuesta(embarque);
     }
 
     @Override
@@ -80,6 +88,7 @@ public class EmbarqueServiceImpl implements EmbarqueService {
 
     private EmbarqueResponse convertirRespuesta(Embarque embarque) {
         return new EmbarqueResponse(embarque.getId(), embarque.getVueloId(), embarque.getInscripcionId(),
-                embarque.getEstado(), embarque.getFotoUrl(), embarque.getCreatedAt(), embarque.getUpdatedAt());
+                embarque.getEstado(), embarque.getFotoUrl(), embarque.getCreatedAt(), embarque.getUpdatedAt(),
+                embarque.getMetodoVerificacion(), embarque.getVerificadoEn());
     }
 }

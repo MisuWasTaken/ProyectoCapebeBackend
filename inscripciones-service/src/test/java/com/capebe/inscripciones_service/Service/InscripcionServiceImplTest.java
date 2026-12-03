@@ -101,6 +101,15 @@ public class InscripcionServiceImplTest {
     }
 
     @Test
+    public void rechazarSeptimaInscripcionInclusoEnVueloAntiguoCon20Cupos() {
+        when(vueloClient.obtenerPorId(1L)).thenReturn(vuelo(1L, 20, "DISPONIBLE", 2));
+        when(inscripcionesRepository.countByVueloId(1L)).thenReturn(6L);
+        assertThrows(ConflictoInscripcionException.class,
+                () -> inscripcionService.crear(solicitud(), usuarioAuthId));
+        verify(inscripcionesRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     public void rechazarVueloCerrado() {
         when(vueloClient.obtenerPorId(1L))
                 .thenReturn(vuelo(1L, 2, "CERRADO", 2));

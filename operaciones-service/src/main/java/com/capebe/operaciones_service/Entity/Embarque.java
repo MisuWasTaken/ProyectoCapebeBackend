@@ -7,6 +7,7 @@ import lombok.Setter;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -36,6 +37,15 @@ public class Embarque {
 
     @Column(name = "foto_url", length = 500)
     private String fotoUrl;
+
+    @Column(name = "metodo_verificacion", length = 30)
+    private String metodoVerificacion;
+
+    @Column(name = "verificado_por")
+    private UUID verificadoPor;
+
+    @Column(name = "verificado_en")
+    private OffsetDateTime verificadoEn;
 
     @Column(nullable = false, updatable = false)
     private OffsetDateTime createdAt;

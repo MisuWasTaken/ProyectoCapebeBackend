@@ -12,15 +12,18 @@ import com.capebe.vuelos_reportes_service.Repository.VuelosRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
 public class VueloServiceImpl implements VueloService {
 
     private final VuelosRepository vuelosRepository;
+    private final CatalogoChile catalogoChile;
 
-    public VueloServiceImpl(VuelosRepository vuelosRepository) {
+    public VueloServiceImpl(VuelosRepository vuelosRepository, CatalogoChile catalogoChile) {
         this.vuelosRepository = vuelosRepository;
+        this.catalogoChile = catalogoChile;
     }
 
     @Override
@@ -29,10 +32,23 @@ public class VueloServiceImpl implements VueloService {
         LocalDateTime fechaHora =
                 LocalDateTime.of(request.fecha(), request.hora());
 
-        if (!fechaHora.isAfter(LocalDateTime.now())) {
+        if (!fechaHora.isAfter(LocalDateTime.now(ZoneId.of("America/Santiago")))) {
             throw new VueloInvalidoException(
                     "La fecha y hora del vuelo deben ser posteriores a la actual."
             );
+        }
+
+        if (request.cupos() == null || request.cupos() < 1) {
+            throw new VueloInvalidoException("El minimo es de 1 pasajero.");
+        }
+        if (request.cupos() > 6) {
+            throw new VueloInvalidoException("El maximo es de 6 pasajeros.");
+        }
+        if (!catalogoChile.esComuna(request.origen())) {
+            throw new VueloInvalidoException("El origen debe ser una comuna valida de Chile.");
+        }
+        if (!catalogoChile.esComuna(request.destino())) {
+            throw new VueloInvalidoException("El destino debe ser una comuna valida de Chile.");
         }
 
         Vuelo vuelo = new Vuelo();
@@ -40,8 +56,8 @@ public class VueloServiceImpl implements VueloService {
         vuelo.setFecha(request.fecha());
         vuelo.setHora(request.hora());
         vuelo.setCupos(request.cupos());
-        vuelo.setOrigen(request.origen());
-        vuelo.setDestino(request.destino());
+        vuelo.setOrigen(catalogoChile.nombreComuna(request.origen()));
+        vuelo.setDestino(catalogoChile.nombreComuna(request.destino()));
         vuelo.setEstado(EstadoVuelo.DISPONIBLE);
 
         Vuelo guardado = vuelosRepository.save(vuelo);
@@ -106,7 +122,7 @@ public class VueloServiceImpl implements VueloService {
                 vuelo.getId(),
                 vuelo.getFecha(),
                 vuelo.getHora(),
-                vuelo.getCupos(),
+                Math.min(vuelo.getCupos(), 6),
                 vuelo.getEstado(),
                 vuelo.getOrigen(),
                 vuelo.getDestino(),

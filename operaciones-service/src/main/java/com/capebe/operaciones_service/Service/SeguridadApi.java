@@ -53,17 +53,19 @@ public class SeguridadApi extends OncePerRequestFilter {
         }
 
         Perfil perfil;
+        Usuario usuarioAutenticado;
         try {
             Usuario usuario = restClient.get()
                     .uri("/auth/v1/user")
                     .header("Authorization", token)
                     .retrieve().body(Usuario.class);
 
-            if (usuario == null || usuario.id() == null) {
+            if (usuario == null || usuario.id() == null || usuario.email() == null) {
                 response.sendError(401, "Sesion no valida.");
                 return;
             }
 
+            usuarioAutenticado = usuario;
             Perfil[] perfiles = restClient.get()
                     .uri("/rest/v1/perfiles?select=id,rol&id=eq.{id}", usuario.id())
                     .header("Authorization", token)
@@ -94,13 +96,19 @@ public class SeguridadApi extends OncePerRequestFilter {
             return;
         }
 
+        request.setAttribute("capebe.usuarioId", usuarioAutenticado.id());
+        request.setAttribute("capebe.usuarioEmail", usuarioAutenticado.email());
+        request.setAttribute("capebe.rol", perfil.rol());
         filterChain.doFilter(request, response);
     }
 
     private boolean permitido(String metodo, String ruta, String rol) {
+        if ("POST".equals(metodo) && ruta.matches("/api/v1/checkin/qr/[0-9]+")) {
+            return "Invitado".equals(rol);
+        }
         return "Administrador".equals(rol);
     }
 
-    public record Usuario(UUID id) {}
+    public record Usuario(UUID id, String email) {}
     public record Perfil(UUID id, String rol) {}
 }

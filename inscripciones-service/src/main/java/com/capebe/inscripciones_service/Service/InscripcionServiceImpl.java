@@ -152,8 +152,10 @@ public class InscripcionServiceImpl implements InscripcionService {
     }
 
     private void comprobarCupos(DatosVuelo vuelo) {
-        if (inscripcionesRepository.countByVueloId(vuelo.id()) >= vuelo.cupos()) {
-            throw new ConflictoInscripcionException("El vuelo no tiene cupos disponibles.");
+        int capacidadPermitida = Math.min(6, vuelo.cupos());
+        if (capacidadPermitida <= 0 ||
+                inscripcionesRepository.countByVueloId(vuelo.id()) >= capacidadPermitida) {
+            throw new ConflictoInscripcionException("El vuelo no tiene cupos disponibles (maximo 6 pasajeros).");
         }
     }
 

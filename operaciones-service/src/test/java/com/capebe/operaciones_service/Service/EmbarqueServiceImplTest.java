@@ -17,6 +17,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -109,14 +110,12 @@ public class EmbarqueServiceImplTest {
         Embarque embarque = crearEmbarquePrueba(1L, 1L, 100L, EstadoEmbarque.PENDIENTE, null);
 
         when(embarqueRepository.findById(1L)).thenReturn(Optional.of(embarque));
-        when(embarqueRepository.save(any(Embarque.class))).thenReturn(embarque);
 
         EstadoEmbarqueRequest request = new EstadoEmbarqueRequest(EstadoEmbarque.EMBARCADO);
 
-        EmbarqueResponse respuesta = embarqueService.cambiarEstado(1L, request);
-
-        assertEquals(EstadoEmbarque.EMBARCADO, respuesta.estado());
-        verify(embarqueRepository, times(1)).save(embarque);
+        assertThrows(ResponseStatusException.class,
+                () -> embarqueService.cambiarEstado(1L, request));
+        verify(embarqueRepository, never()).save(any());
     }
 
     @Test

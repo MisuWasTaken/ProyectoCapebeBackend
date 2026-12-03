@@ -9,5 +9,7 @@ public record EmbarqueResponse(Long id,
         EstadoEmbarque estado,
         String fotoUrl,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt) {
+        OffsetDateTime updatedAt,
+        String metodoVerificacion,
+        OffsetDateTime verificadoEn) {
 }

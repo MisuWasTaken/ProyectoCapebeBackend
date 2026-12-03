@@ -108,6 +108,9 @@ public class SeguridadApi extends OncePerRequestFilter {
 
     private boolean permitido(String metodo, String ruta, String rol) {
         if ("GET".equals(metodo) && (
+                ruta.equals("/api/v1/ubicaciones") ||
+                ruta.equals("/api/v1/ubicaciones/regiones") ||
+                ruta.matches("/api/v1/ubicaciones/regiones/[^/]+/comunas") ||
                 ruta.equals("/api/v1/vuelos") ||
                 ruta.matches("/api/v1/vuelos/[0-9]+"))) {
             return true;
